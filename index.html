@@ -76,7 +76,7 @@ const MODELOS=['8','8 Plus','SE (2020)','SE (2022)','X','XR','XS','XS Max',...['
 const CLAVES=['No tiene clave','La pone el cliente cuando haga falta'];
 const ATENCION={conocida:'Falla conocida',diagnostico:'Para diagnóstico'};
 const mem={g(k){try{return localStorage.getItem(k)}catch(e){return null}},s(k,v){try{v===null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}}};
-let S=null,token=mem.g('adn_srv'),vista='ordenes',filtro='abiertas',busca='',sel=null,mes='',dia='',ocupado=false,fotos={},alGuardar=null,como='';
+let S=null,token=mem.g('adn_srv'),vista='ordenes',filtro='abiertas',busca='',sel=null,mes='',dia='',ocupado=false,fotos={},alGuardar=null,semana='',como='';
 
 const API='https://script.google.com/macros/s/AKfycby-40l7hp7YQUEL0GpzYq98p1YJoonO69hOgLPtryLR7ka8KO5OULoQ8Vqay2rQiEpt/exec';
 function enviar(p){return typeof google!=='undefined'&&google.script?new Promise((ok,no)=>google.script.run.withSuccessHandler(ok).withFailureHandler(no).api(p)):fetch(API,{method:'POST',credentials:'omit',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(p)}).then(r=>r.json())}
@@ -84,7 +84,7 @@ async function pedir(accion,datos){let r;try{r=await enviar({accion,token,datos,
 let tAviso;function aviso(t){$('#aviso').textContent=t;clearTimeout(tAviso);tAviso=setTimeout(()=>$('#aviso').textContent='',3800)}
 function entrada(){como='';$('#viendo').hidden=true;$('#usuario').value=mem.g('adn_usr')||'';$('#dlg').open&&$('#dlg').close();$('#entrada').hidden=false;$('header').hidden=$('#cuerpo').hidden=true}
 async function cargar(silencio){try{poner(await pedir('todo'));$('#entrada').hidden=true;$('header').hidden=$('#cuerpo').hidden=false}catch(e){if(!silencio){if(!S){entrada();$('#errEntrada').textContent=token?e.message:''}else aviso(e.message)}}}
-function poner(d){S=d;if(!admin()&&!['trabajo','hechos','cuenta'].includes(vista))vista='trabajo';if(admin()&&!V[vista].adm)vista='ordenes';mes=mes||hoy().slice(0,7);dia=dia||hoy();pintar()}
+function poner(d){S=d;if(!admin()&&!['trabajo','hechos','ganancias','cuenta'].includes(vista))vista='trabajo';if(admin()&&(!V[vista].adm||vista==='ganancias'&&!S.yo.tecnico))vista='ordenes';mes=mes||hoy().slice(0,7);dia=dia||hoy();pintar()}
 const admin=()=>S.yo.rol==='admin',masDias=n=>new Date(Date.parse(hoy()+'T00:00Z')+n*864e5).toISOString().slice(0,10);
 const paraDiag=o=>o.atencion==='diagnostico'&&!o.aprobado;
 const atrasada=o=>abierta(o)&&!!o.prometida&&o.prometida<hoy()&&!['listo','sin_reparacion'].includes(o.estado)&&!(paraDiag(o)&&o.diag);
@@ -103,7 +103,7 @@ function pintar(){
   $('#bNueva').hidden=!admin();$('#quien').textContent=S.yo.nombre;
   const ve=S.personas.length>0;$('#quien').hidden=ve;$('#como').hidden=!ve;$('#como').innerHTML=ve?`<option value="">Mi vista (Luis)</option>`+S.personas.map(p=>`<option value="${esc(p.id)}" ${p.id===S.viendo?'selected':''}>Ver como ${esc(p.nombre)}</option>`).join(''):'';
   $('#viendo').hidden=!S.viendo;$('#viendo').innerHTML=S.viendo?`<span>Ves la pantalla de ${esc(S.yo.nombre)}. Solo para mirar.</span><button data-a="miVista">Volver</button>`:'';
-  $('nav').innerHTML=(admin()?[['ordenes','Órdenes'],['caja','Caja'],['tecnicos','Técnicos'],['resumen','Resumen'],['ajustes','Ajustes']]:[['trabajo','Mi trabajo'],['hechos','Terminados'],['cuenta','Mi cuenta']]).map(([k,t])=>`<button data-a="ir" data-v="${k}" class="${vista===k?'on':''}">${t}</button>`).join('');
+  $('nav').innerHTML=(admin()?[['ordenes','Órdenes'],['caja','Caja'],['tecnicos','Técnicos'],['resumen','Resumen'],...(S.yo.tecnico?[['ganancias','Ganancias']]:[]),['ajustes','Ajustes']]:[['trabajo','Mi trabajo'],['hechos','Terminados'],['ganancias',comisiona()?'Ganancias':'Historial'],['cuenta','Mi cuenta']]).map(([k,t])=>`<button data-a="ir" data-v="${k}" class="${vista===k?'on':''}">${t}</button>`).join('');
   const act=document.activeElement,foco=act&&$('#vista').contains(act)?act.id:'',pos=foco==='q'?act.selectionStart:0;
   $('#vista').innerHTML=V[vista]();
   if(foco&&$('#'+foco)){$('#'+foco).focus();if(foco==='q')$('#q').setSelectionRange(pos,pos)}
@@ -124,7 +124,30 @@ function tiempos(l){
   return f.length?`<table><tr><th>Tipo</th><th>Equipos</th><th>Promedio</th><th>Más rápida</th><th>Más larga</th></tr>${f.map(([k,m])=>`<tr><td>${esc(k)}</td><td>${m.length}</td><td><b>${hm(suma(m,x=>x)/m.length)}</b></td><td>${hm(Math.min(...m))}</td><td>${hm(Math.max(...m))}</td></tr>`).join('')}</table>`:'<p class="sub">Aún no hay reparaciones terminadas con su tiempo registrado.</p>'}
 const cuenta=()=>`<section><h3>Clave</h3><p class="sub">Entras como <b>${esc(S.yo.usuario)}</b>. Al cambiar la clave se cierran tus sesiones en otros equipos.</p><div class="fila" style="margin-top:10px"><button data-a="cambiarClave">Cambiar clave</button><button data-a="salir">Salir de este equipo</button></div></section>`;
 
+// semana de trabajo: de lunes a sábado. Lo del domingo pasa a la semana que empieza el lunes. Devuelve el lunes.
+const mas=(f,n)=>new Date(Date.parse(f.slice(0,10)+'T00:00Z')+n*864e5).toISOString().slice(0,10);
+const lunes=f=>{const d=new Date(f.slice(0,10)+'T00:00Z').getUTCDay();return mas(f,d?1-d:1)};
+const semanaHoy=()=>new Date(hoy()+'T00:00Z').getUTCDay()?lunes(hoy()):lunes(mas(hoy(),-1)); // el domingo se ve la semana que acaba de cerrar
+const comisiona=()=>{const t=tec(S.yo.tecnico);return 'pct' in t?t.pct!==0:!!t.comisiona};
+const gana=o=>o.calc||o.gana;
+const reparada=o=>o.estado==='anulado'?'':o.resultado?(o.resultado.reparado?o.resultado.fecha:''):o.estado==='entregado'?o.cierre:'';
+const rango=l=>`${fc(l).slice(0,5)} al ${fc(mas(l,5))}`;
+
 const V={
+ganancias(){
+  const os=S.ordenes.filter(o=>o.tecnico===S.yo.tecnico),com=comisiona(),act=semanaHoy(),s=semana||act,en=(f,l)=>!!f&&lunes(f)===l;
+  const falta=l=>l.some(o=>gana(o).comision===null),plata=l=>falta(l)?'—':usd(suma(l,o=>gana(o).comision));
+  const gs=l=>os.filter(o=>en(gana(o).ganada,l)),rs=l=>os.filter(o=>en(reparada(o),l));
+  const g=gs(s),r=rs(s),lista=os.filter(o=>g.includes(o)||r.includes(o)).sort((a,b)=>(reparada(a)||gana(a).ganada)<(reparada(b)||gana(b).ganada)?1:-1);
+  const pend=os.filter(o=>reparada(o)&&!gana(o).ganada&&gana(o).comision>0);
+  const sems=[...new Set([act,...os.flatMap(o=>[gana(o).ganada,reparada(o)]).filter(Boolean).map(lunes)])].sort().reverse(),todas=os.filter(o=>gana(o).ganada);
+  const monto=o=>!com?'':g.includes(o)?`<b class="ok">${plata([o])}</b>`:gana(o).ganada?`<span class="sub sm">cuenta el ${fc(gana(o).ganada).slice(0,5)}</span>`:gana(o).comision?`<span class="oro">por cobrar ${usd(gana(o).comision)}</span>`:'';
+  return `<h1>${com?'Mis ganancias':'Mi historial'}</h1><div class="fila sep" style="margin-top:12px"><button data-a="semana" data-v="${mas(s,-7)}" aria-label="Semana anterior">‹</button><b>${s===act?'Esta semana':'Semana'}: ${rango(s)}</b><button data-a="semana" data-v="${mas(s,7)}" aria-label="Semana siguiente" ${s>=act?'disabled':''}>›</button></div>
+  <div class="cifras">${com?cifra('Ganado',plata(g),'ok'):''}${cifra('Equipos reparados',r.length)}</div>${com?`<p class="sub sm">De lunes a sábado. Se gana cuando el equipo se entrega y queda pagado; lo del domingo pasa a la semana siguiente.</p>${pend.length?`<p class="oro" style="margin-top:8px">Por cobrar: ${usd(suma(pend,o=>gana(o).comision))} de ${pend.length} ${pend.length>1?'equipos reparados que aún no se entregan o no se pagan':'equipo reparado que aún no se entrega o no se paga'} por completo.</p>`:''}`:''}
+  <section><h3>Duración promedio por tipo de falla</h3>${tiempos(r)}</section>
+  <section><h3>Equipos de la semana</h3>${lista.map(o=>`<div class="it"><span>${esc(o.marca+' '+o.modelo)}<br><span class="sub sm">${cod(o.n)} · ${esc(o.tipoFalla||'Sin tipo')}${reparada(o)?` · reparado ${fc(reparada(o)).slice(0,5)}`:' · sin reparación'}${mins(o)>0?' · '+hm(mins(o)):''}</span></span>${monto(o)}</div>`).join('')||'<p class="sub">Sin equipos terminados ni pagados esta semana.</p>'}</section>
+  <section><h3>Historial por semana</h3><table><tr><th>Semana</th>${com?'<th>Ganado</th>':''}<th>Reparados</th></tr>${sems.map(l=>`<tr><td><button class="x" data-a="semana" data-v="${l}">${rango(l)}</button></td>${com?`<td><b>${plata(gs(l))}</b></td>`:''}<td>${rs(l).length}</td></tr>`).join('')}<tr><td>Total</td>${com?`<td><b>${plata(todas)}</b></td>`:''}<td>${os.filter(reparada).length}</td></tr></table></section>
+  <section><h3>Duración promedio, todas las semanas</h3>${tiempos(os.filter(reparada))}</section>`},
 trabajo(){
   const ab=S.ordenes.filter(abierta),G=[['En curso',['En curso']],['Por empezar',['Por empezar']],['En pausa',['En pausa']],['Por diagnosticar',['Por diagnosticar']],['Esperando al cliente',['Espera al cliente','Espera precio']],['Terminado, por entregar',['Reparado','Sin reparación']]];
   const n=p=>ab.filter(o=>p.includes(paso(o))).length;
@@ -153,7 +176,7 @@ resumen(){
   return `<div class="fila sep"><h1>Resumen</h1><label>Mes<input type="month" id="mes" value="${mes}" max="${hoy().slice(0,7)}"></label></div><div class="cifras">${cifra('Cobrado en el mes',usd(suma(pagos().filter(x=>del(x.p.fecha)),x=>x.p.monto)))}${cifra('Servicios pagados',usd(suma(g,o=>o.total||0)))}${cifra('Comisión de técnicos',sinPct?'—':usd(suma(g,o=>o.calc.comision)))}${cifra('Ganancia de ADN',sinPct?'—':usd(suma(g,o=>o.calc.ganancia)),'ok')}</div><p class="sub sm">Servicios pagados, comisión y ganancia cuentan solo órdenes cerradas y pagadas en el mes. Lo cobrado incluye también adelantos. La venta de repuestos va en el otro sistema.${sinPct?' <span class="oro">Falta el porcentaje de algún técnico para calcular la ganancia.</span>':''}</p><div class="cifras">${cifra('Equipos entregados',en.length)}${cifra('Días promedio',dias.length?(suma(dias,x=>x)/dias.length).toFixed(1):'—')}${cifra('Garantías recibidas',S.ordenes.filter(o=>o.garantiaDe&&del(o.recibido)).length)}</div><section><h2>Cuánto demoran las reparaciones</h2><p class="sub">Tiempo de trabajo del técnico, sin contar las pausas. Todas las fechas.</p>${tiempos(S.ordenes)}</section><section><h2>En el taller ahora: ${ab.length}</h2><div style="margin-top:10px">${AB.map(e=>{const n=ab.filter(o=>o.estado===e).length;return `<div class="barra"><span class="sm">${EST[e]}</span><span>${n?`<i style="width:${n/mx*100}%"></i>`:''}</span><b>${n}</b></div>`}).join('')}</div><div class="cifras">${cifra('Atrasadas',ab.filter(atrasada).length,'rojo')}${cifra('Deuda de equipos entregados',usd(suma(S.ordenes.filter(o=>!abierta(o)&&o.estado!=='anulado'),o=>Math.max(0,o.calc.saldo))))}</div></section>`},
 ajustes(){return `<h1>Ajustes</h1><section><h3>Garantía</h3><p class="sub">Días que se proponen al entregar. ${S.config.garantiaDias===null?'<span class="oro">Aún sin definir.</span>':'Hoy: '+S.config.garantiaDias+' días.'}</p><button data-a="garantia" style="margin-top:10px">Cambiar</button></section><section><h3>Diagnóstico</h3><p class="sub">Se cobra solo si el equipo no se repara. ${S.config.diagnostico===null?'<span class="oro">Precio sin definir.</span>':'Precio: '+usd(S.config.diagnostico)+'.'}</p><button data-a="diagnostico" style="margin-top:10px">Cambiar</button></section><section><h3>Fecha prometida</h3><p class="sub">Días que se proponen al recibir. Para diagnóstico: ${S.config.diasDiagnostico}. Falla conocida o reparación aprobada: ${S.config.diasReparacion}.</p><button data-a="plazos" style="margin-top:10px">Cambiar</button></section><section><h3>Registros de prueba</h3><p class="sub">${S.ordenes.some(o=>o.prueba)?`Hay ${S.ordenes.filter(o=>o.prueba).length} órdenes de prueba. Mientras estén, cuentan en la caja, los técnicos y el resumen. Bórralas antes de empezar a trabajar.`:'Crea órdenes inventadas en cada situación para practicar. Se borran con un botón.'}</p><button data-a="${S.ordenes.some(o=>o.prueba)?'borrarPruebas':'cargarPruebas'}" style="margin-top:10px">${S.ordenes.some(o=>o.prueba)?'Borrar registros de prueba':'Crear registros de prueba'}</button></section><section><h3>Respaldo</h3><p class="sub">Guarda una copia de todos los datos en la carpeta de Drive «ADN Servicio - fotos y respaldos».</p><button data-a="respaldo" style="margin-top:10px">Crear respaldo</button></section>${cuenta()}`}
 };
-['ordenes','caja','tecnicos','resumen','ajustes'].forEach(k=>V[k].adm=true);
+['ordenes','caja','tecnicos','resumen','ganancias','ajustes'].forEach(k=>V[k].adm=true);
 
 function wa(o){
   const eq=(o.marca+' '+o.modelo).trim(),h=`Hola ${o.cliente.split(' ')[0]}, te escribimos de ADN Celular por tu ${eq} (orden ${cod(o.n)}). `;
@@ -220,7 +243,8 @@ function formOrden(o,gar){
 const A={
 ir(v){vista=v;sel=null;$('#vista').scrollTop=0;pintar()},filtro(v){filtro=v;busca='';pintar()},
 abrir(v){sel=+v;pintar();$('#ficha').scrollTop=0},cerrar(){sel=null;pintar()},cerrarDlg(){$('#dlg').close()},
-async verComo(v){const a=como;como=v;sel=null;try{poner(await pedir('todo'))}catch(e){como=a;pintar();throw e}$('#vista').scrollTop=0},miVista(){return A.verComo('')},
+semana(v){semana=v;pintar();$('#vista').scrollTop=0},
+async verComo(v){semana='';const a=como;como=v;sel=null;try{poner(await pedir('todo'))}catch(e){como=a;pintar();throw e}$('#vista').scrollTop=0},miVista(){return A.verComo('')},
 async refrescar(){await cargar();aviso('Actualizado')},
 nueva(){formOrden()},editar(){formOrden(orden(sel))},porGarantia(){formOrden(null,orden(sel))},
 estado(v){if(v!==orden(sel).estado)return mutar('estado',{a:v})},
@@ -243,7 +267,7 @@ async foto(v){if(!fotos[v]){aviso('Cargando foto…');fotos[v]='data:image/jpeg;
 pagarTec(v){const id=uid();dialogo('Pago a '+esc(tec(v).nombre),campo('Monto en dólares','monto','',plata)+campo('Nota','nota'),'Registrar pago',async d=>poner(await pedir('pagoTecnico',{...d,id,tecnico:v})))},
 anularPagoTec(v){dialogo('Anular pago','<p>El pago dejará de contar en lo pagado al técnico.</p>','Anular pago',async()=>poner(await pedir('anularPagoTecnico',{id:v})))},
 editTec(v){const t=v?tec(v):{nombre:'',pct:null,activo:true};dialogo(v?'Editar técnico':'Agregar técnico',`${campo('Nombre','nombre',t.nombre,'required')}${campo('Porcentaje del servicio','pct',t.pct??'','type="number" min="0" max="100" step="0.5"')}<p class="sub sm">Un cambio de porcentaje no altera las órdenes ya cerradas.</p>${v?`<label class="ck"><input type="checkbox" name="activo" ${t.activo?'checked':''}>Trabaja actualmente</label>`:''}`,'Guardar',async d=>poner(await pedir('config',{tecnico:{...d,id:v,activo:!!d.activo}})))},
-darAcceso(v){const ya=S.accesos[v];dialogo(ya?'Nueva clave para '+esc(tec(v).nombre):'Acceso para '+esc(tec(v).nombre),ya?'<p>La clave anterior deja de servir y se cierran sus sesiones.</p>':v==='t1'?'<p>Podrá recibir equipos, asignar técnicos, poner precios, cobrar y entregar. Desde ese momento tú entras con el usuario <b>luis</b> y tu misma clave.</p>':'<p>Podrá ver solo los equipos que le asignes. No verá precios, cobros ni teléfonos de clientes.</p>','Crear clave',async()=>{const r=await pedir('acceso',{tecnico:v});poner(r.todo);setTimeout(()=>dialogo('Clave de '+esc(tec(v).nombre),`<p>Usuario</p><p class="clave">${esc(r.usuario)}</p><p>Clave</p><p class="clave">${esc(r.clave)}</p><p class="oro">Anótala ahora: no se vuelve a mostrar. Cada quien puede cambiar la suya dentro del sistema.</p>`,'',null),0)})},
+darAcceso(v){const ya=S.accesos[v];dialogo(ya?'Nueva clave para '+esc(tec(v).nombre):'Acceso para '+esc(tec(v).nombre),ya?'<p>La clave anterior deja de servir y se cierran sus sesiones.</p>':v==='t1'?'<p>Podrá recibir equipos, asignar técnicos, poner precios, cobrar y entregar. Desde ese momento tú entras con el usuario <b>luis</b> y tu misma clave.</p>':'<p>Podrá ver solo los equipos que le asignes. Verá su comisión, pero no precios, cobros ni teléfonos de clientes.</p>','Crear clave',async()=>{const r=await pedir('acceso',{tecnico:v});poner(r.todo);setTimeout(()=>dialogo('Clave de '+esc(tec(v).nombre),`<p>Usuario</p><p class="clave">${esc(r.usuario)}</p><p>Clave</p><p class="clave">${esc(r.clave)}</p><p class="oro">Anótala ahora: no se vuelve a mostrar. Cada quien puede cambiar la suya dentro del sistema.</p>`,'',null),0)})},
 quitarAcceso(v){dialogo('Quitar acceso','<p>'+esc(tec(v).nombre)+' ya no podrá entrar. Sus órdenes se conservan.</p>','Quitar acceso',async()=>poner((await pedir('acceso',{tecnico:v,quitar:true})).todo))},
 plazos(){dialogo('Fecha prometida',campo('Días para dar el diagnóstico','diasDiagnostico',S.config.diasDiagnostico,'type="number" min="0" step="1" required')+campo('Días para entregar la reparación','diasReparacion',S.config.diasReparacion,'type="number" min="0" step="1" required'),'Guardar',async d=>poner(await pedir('config',d)))},
 cargarPruebas(){dialogo('Crear registros de prueba','<p>Se crean 14 órdenes inventadas; los clientes empiezan con «PRUEBA».</p>','Crear',async()=>poner(await pedir('pruebas',{})))},
