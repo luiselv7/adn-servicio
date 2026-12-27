@@ -381,4 +381,5 @@ const deCliente=location.hash.match(/^#o=([a-f0-9]{32})$/);
 addEventListener('hashchange',()=>location.reload()); // otro enlace abierto en la misma ventana
 deCliente?cliente(deCliente[1]):token?cargar():entrada();
 }
-</script></body></html>
+</script><script>{const V='72a299e59d';const mira=async()=>{try{if(document.querySelector('dialog[open]'))return;const r=await fetch('version.txt?'+Date.now(),{cache:'no-store'});if(!r.ok)return;const n=(await r.text()).trim();if(/^[a-f0-9]{10}$/.test(n)&&n!==V&&!location.search.includes(n)&&!document.querySelector('dialog[open]'))location.replace(location.pathname+'?v='+n+location.hash)}catch(e){}};mira();document.addEventListener('visibilitychange',()=>{if(!document.hidden)mira()})}</script>
+</body></html>
