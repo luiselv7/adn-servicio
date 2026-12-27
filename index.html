@@ -89,8 +89,10 @@ let S=null,token=mem.g('adn_srv'),vista='ordenes',filtro='abiertas',busca='',sel
 
 const API='https://script.google.com/macros/s/AKfycby-40l7hp7YQUEL0GpzYq98p1YJoonO69hOgLPtryLR7ka8KO5OULoQ8Vqay2rQiEpt/exec';
 function enviar(p){return typeof google!=='undefined'&&google.script?new Promise((ok,no)=>google.script.run.withSuccessHandler(ok).withFailureHandler(no).api(p)):fetch(API,{method:'POST',credentials:'omit',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(p)}).then(r=>r.json())}
-async function pedir(accion,datos){let r;try{r=await enviar({accion,token,datos,como})}catch(e){throw new Error('No se pudo conectar. Revisa el internet y vuelve a intentar; no se perdió lo que escribiste.')}if(r&&r.ok)return r.datos;if(r&&r.sesion){token=null;mem.s('adn_srv',null);S=null;sel=null;entrada()}throw new Error(r?r.error:'Sin respuesta')}
+async function pedir(accion,datos){let r;try{r=await enviar({accion,token,datos,como})}catch(e){throw new Error('No se pudo conectar. Revisa el internet y vuelve a intentar; no se perdió lo que escribiste.')}if(r&&r.ok)return r.datos;if(r&&r.sesion)fuera();throw new Error(r?r.error:'Sin respuesta')}
 let tAviso;function aviso(t){$('#aviso').textContent=t;clearTimeout(tAviso);tAviso=setTimeout(()=>$('#aviso').textContent='',3800)}
+// si en otra pestaña ya entró otra persona, esta toma esa sesión en vez de borrarla
+function fuera(){const n=mem.g('adn_srv');if(n&&n!==token){location.reload();return}token=null;mem.s('adn_srv',null);S=null;sel=null;entrada()}
 function entrada(){como='';$('#viendo').hidden=true;$('#usuario').value=mem.g('adn_usr')||'';$('#dlg').open&&$('#dlg').close();$('#entrada').hidden=false;$('header').hidden=$('#cuerpo').hidden=true}
 // quien recibe equipos mantiene al día el stock: cada 2 horas se vuelve a leer el respaldo de Manuel
 let tStock=0;function stockAlDia(){if(!S||S.viendo||!(admin()||S.yo.recibe)||Date.now()-tStock<18e5)return;const l=S.stock&&S.stock.leido;if(l&&new Date(S.ahora.replace(' ','T'))-new Date(l.replace(' ','T'))<72e5)return;tStock=Date.now();pedir('stock').then(d=>{if(S&&!S.viendo&&!como)poner(d)}).catch(()=>{})}
@@ -525,7 +527,7 @@ equipoMas(){dialogo('Agregar marca o modelo',`${campo('Marca','marca','Apple','r
 equipoMenos(){dialogo('Quitar de la lista',`${lista('Marca o modelo','q',[['','Elige…'],...Object.entries(S.config.equipos).flatMap(([m,l])=>[[m+'|','Toda la marca '+m],...l.map(x=>[m+'|'+x,m+' '+x])])],'','required')}<p class="sub sm">Las órdenes ya creadas no cambian.</p>`,'Quitar',async v=>{const [marca,modelo]=v.q.split('|');poner(await pedir('config',{equipo:{marca,modelo,quitar:true}}))})},
 async respaldo(){aviso('Creando respaldo…');const r=await pedir('respaldo');aviso('Listo: '+r.nombre)},
 cambiarClave(){dialogo('Cambiar clave',campo('Clave actual','actual','','type="password" required autocomplete="current-password"')+campo('Clave nueva, mínimo 8 caracteres','nueva','','type="password" minlength="8" required autocomplete="new-password"'),'Cambiar clave',async d=>{token=(await pedir('cambiarClave',d)).token;mem.s('adn_srv',token)})},
-async salir(){como='';await pedir('salir');token=null;mem.s('adn_srv',null);S=null;sel=null;entrada()}
+async salir(){como='';await pedir('salir');fuera()}
 };
 // ---------- acciones de la tienda, la caja y Luis ----------
 const lugares=(x,v,ks,t)=>ks.map(k=>`<label>${esc(x.lugares[k])}${t?` <span class="sub sm">${t(k)}</span>`:''}<input name="l_${k}" type="number" inputmode="decimal" min="0" step="0.01" value="${v[k]??''}"></label>`).join('');
@@ -574,5 +576,5 @@ const deCliente=location.hash.match(/^#o=([a-f0-9]{32})$/);
 addEventListener('hashchange',()=>location.reload()); // otro enlace abierto en la misma ventana
 deCliente?cliente(deCliente[1]):token?cargar():entrada();
 }
-</script><script>{const V='d7060ae22d';const mira=async()=>{try{if(document.querySelector('dialog[open]'))return;const r=await fetch('version.txt?'+Date.now(),{cache:'no-store'});if(!r.ok)return;const n=(await r.text()).trim();if(/^[a-f0-9]{10}$/.test(n)&&n!==V&&!location.search.includes(n)&&!document.querySelector('dialog[open]'))location.replace(location.pathname+'?v='+n+location.hash)}catch(e){}};mira();document.addEventListener('visibilitychange',()=>{if(!document.hidden)mira()})}</script>
+</script><script>{const V='cc7179cdf5';const mira=async()=>{try{if(document.querySelector('dialog[open]'))return;const r=await fetch('version.txt?'+Date.now(),{cache:'no-store'});if(!r.ok)return;const n=(await r.text()).trim();if(/^[a-f0-9]{10}$/.test(n)&&n!==V&&!location.search.includes(n)&&!document.querySelector('dialog[open]'))location.replace(location.pathname+'?v='+n+location.hash)}catch(e){}};mira();document.addEventListener('visibilitychange',()=>{if(!document.hidden)mira()})}</script>
 </body></html>
